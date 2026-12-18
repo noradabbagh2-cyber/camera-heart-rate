@@ -66,6 +66,3 @@ Recording tips: flash on, fingertip resting lightly over the lens and flash, han
 - Re-test the peak settings on more recordings.
 - Wrap it in a web page that processes a video in the browser.
 
-## Credits
-
-I built this with help from Claude Code (an AI coding assistant), which added the filter and peak detection code and ran the tests. The build log notes where.
