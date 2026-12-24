@@ -1,0 +1,6 @@
+raw/*
+!raw/.gitkeep
+valorant.db
+__pycache__/
+.pytest_cache/
+.venv/
