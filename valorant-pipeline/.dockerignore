@@ -3,3 +3,4 @@ raw/*
 .git
 __pycache__
 .venv
+*.zip
