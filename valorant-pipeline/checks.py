@@ -14,12 +14,14 @@ def valid_final_score(score_a, score_b):
     return winner > 13 and winner - loser == 2
 
 
-def check_map(team_a, team_b, score_a, score_b):
+def check_map(match_name, team_a, team_b, score_a, score_b):
     """Check a map on its own. Returns why it fails, or None if it is fine."""
     if not team_a or not team_b:
         return "missing team name"
     if team_a == team_b:
         return "both teams are the same"
+    if match_name not in (f"{team_a} vs {team_b}", f"{team_b} vs {team_a}"):
+        return "teams do not fit the match name"
     if score_a is None or score_b is None:
         return "missing final score"
     if not valid_final_score(score_a, score_b):

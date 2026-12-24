@@ -21,9 +21,13 @@ def test_13_12_is_impossible_in_either_order():
 
 
 def test_map_needs_two_different_teams():
-    assert check_map("Red", "Red", 13, 5) == "both teams are the same"
-    assert check_map("Red", "", 13, 5) == "missing team name"
-    assert check_map("Red", "Blue", 13, 5) is None
+    assert check_map("Red vs Red", "Red", "Red", 13, 5) == "both teams are the same"
+    assert check_map("Red vs Blue", "Red", "", 13, 5) == "missing team name"
+    assert check_map("Red vs Blue", "Red", "Blue", 13, 5) is None
+
+
+def test_wrong_team_name_is_caught():
+    assert check_map("NRG vs LOUD", "Mega Minors", "LOUD", 13, 5) == "teams do not fit the match name"
 
 
 def test_missing_round_is_caught():

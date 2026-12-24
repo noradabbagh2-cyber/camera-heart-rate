@@ -24,6 +24,15 @@ CREATE TABLE IF NOT EXISTS rounds (
   method         TEXT,
   PRIMARY KEY (game_id, round_number)
 );
+CREATE TABLE IF NOT EXISTS economy (
+  game_id       INTEGER NOT NULL,
+  round_number  INTEGER NOT NULL,
+  team_id       INTEGER NOT NULL REFERENCES teams(team_id),
+  loadout_value INTEGER NOT NULL,
+  buy_type      TEXT NOT NULL,
+  PRIMARY KEY (game_id, round_number, team_id),
+  FOREIGN KEY (game_id, round_number) REFERENCES rounds(game_id, round_number)
+);
 CREATE TABLE IF NOT EXISTS rejected_rows (
   source_file TEXT NOT NULL,
   row_key     TEXT NOT NULL,

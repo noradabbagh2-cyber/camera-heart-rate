@@ -18,6 +18,10 @@ YEARS = [2024, 2025, 2026]
 IDS = "ids/tournaments_stages_matches_games_ids.csv"
 SCORES = "matches/maps_scores.csv"
 ROUNDS = "matches/win_loss_methods_round_number.csv"
+ECONOMY = "matches/eco_rounds.csv"
+
+# Wrong names in the source. Every "Mega Minors" map has "NRG" in its Match Name.
+TEAM_FIXES = {"Mega Minors": "NRG"}
 
 # The scores and rounds files have no Game ID, so these columns identify a map.
 KEY = ["year", "Tournament", "Stage", "Match Type", "Match Name", "Map"]
@@ -34,16 +38,21 @@ def read_years(raw, filename, columns, years):
         if missing:
             raise SystemExit(f"{path}: missing columns {missing}. Found {list(frame.columns)}")
         frame = frame[columns].apply(lambda column: column.str.strip())
+        for column in {"Team", "Team A", "Team B"} & set(columns):
+            frame[column] = frame[column].replace(TEAM_FIXES)
         frame.insert(0, "year", year)
         frames.append(frame)
     return pd.concat(frames, ignore_index=True)
 
 
 def to_int(text):
-    """'13' or '13.0' -> 13. Anything that is not a whole number -> None."""
+    """'13' or '13.0' -> 13. Anything that is not a whole number -> None.
+
+    The source has values like 16100.000000000002, so allow tiny rounding errors.
+    """
     try:
         number = float(text)
-        return int(number) if number == int(number) else None
+        return round(number) if abs(number - round(number)) < 1e-6 else None
     except (ValueError, OverflowError):
         return None
 
@@ -107,14 +116,20 @@ def read_rounds(conn, rounds):
 
 
 def load_maps_and_rounds(conn, scores, games, wins, team_ids):
-    """Check each map together with its rounds, then load both or reject both."""
+    """Check each map together with its rounds, then load both or reject both.
+
+    Returns {map key: game_id} for the maps that were loaded.
+    """
     key_counts = Counter(scores[KEY].itertuples(index=False, name=None))
-    used = set()
+    loaded = {}
+    series_wins = defaultdict(Counter)  # {match_id: {team: maps won}}
     for row in scores.itertuples(index=False, name=None):
         key, team_a, team_b = row[:6], row[6], row[8]
         score_a, score_b = to_int(row[7]), to_int(row[9])
         found = games.get(key, [])
         map_rounds = wins.get(key, [])
+        if found and score_a is not None and score_b is not None:
+            series_wins[found[0][0]][team_a if score_a > score_b else team_b] += 1
 
         if key[5] == "All Maps":
             reason = "All Maps total row, not a real map"
@@ -123,15 +138,15 @@ def load_maps_and_rounds(conn, scores, games, wins, team_ids):
         elif not found:
             reason = "no Game ID for this map"
         else:
-            reason = check_map(team_a, team_b, score_a, score_b) or check_rounds(
+            reason = check_map(key[4], team_a, team_b, score_a, score_b) or check_rounds(
                 team_a, team_b, score_a, score_b, [(n, w) for n, w, _ in map_rounds]
             )
         if reason:
             reject(conn, SCORES, [key_text(key)], reason)
             continue
 
-        used.add(key)
         match_id, game_id = found[0]
+        loaded[key] = game_id
         conn.execute(
             "INSERT INTO maps VALUES (?, ?, ?, ?, ?, ?, ?)",
             (game_id, match_id, key[5], team_ids[team_a], team_ids[team_b], score_a, score_b),
@@ -141,15 +156,49 @@ def load_maps_and_rounds(conn, scores, games, wins, team_ids):
             [(game_id, n, team_ids[w], method) for n, w, method in map_rounds],
         )
 
+    series_length = Counter(match for map_games in games.values() for match, _ in map_games)
     for key, map_games in games.items():
-        if key not in key_counts:
-            labels = [f"{key_text(key)} | game {game}" for _, game in map_games]
-            reject(conn, IDS, labels, "no score for this Game ID")
+        if key in loaded:
+            continue
+        for match_id, game_id in map_games:
+            if key in key_counts:
+                reason = "its map was rejected"
+            elif max(series_wins[match_id].values(), default=0) > series_length[match_id] / 2:
+                reason = "map never played, series already won"
+            else:
+                reason = "no score for this Game ID"
+            reject(conn, IDS, [f"{key_text(key)} | game {game_id}"], reason)
     for key, map_rounds in wins.items():
-        if key not in used:
+        if key not in loaded:
             labels = [f"{key_text(key)} | round {n}" for n, _, _ in map_rounds]
             reason = "its map was rejected" if key in key_counts else "no score for this map"
             reject(conn, ROUNDS, labels, reason)
+    return loaded
+
+
+def load_economy(conn, economy, loaded, team_ids):
+    """Load what each team spent each round. Rows must point at a loaded round."""
+    known_rounds = set(conn.execute("SELECT game_id, round_number FROM rounds"))
+    seen, good = set(), []
+    for row in economy.itertuples(index=False, name=None):
+        key, number, team, value, buy_type = row[:6], to_int(row[6]), row[7], to_int(row[8]), row[9]
+        game_id = loaded.get(key)
+        if game_id is None:
+            reason = "its map was rejected"
+        elif (game_id, number) not in known_rounds:
+            reason = "no such round on this map"
+        elif team not in key[4].split(" vs "):
+            reason = "team not on the map"
+        elif value is None or not buy_type:
+            reason = "missing loadout value or buy type"
+        elif (game_id, number, team) in seen:
+            reason = "repeated economy row"
+        else:
+            seen.add((game_id, number, team))
+            good.append((game_id, number, team_ids[team], value, buy_type))
+            continue
+        reject(conn, ECONOMY, [f"{key_text(key)} | round {row[6]} | {team}"], reason)
+    conn.executemany("INSERT INTO economy VALUES (?, ?, ?, ?, ?)", good)
 
 
 def run(conn, raw=HERE / "raw", years=YEARS):
@@ -158,25 +207,39 @@ def run(conn, raw=HERE / "raw", years=YEARS):
         raw, SCORES, KEY[1:] + ["Team A", "Team A Score", "Team B", "Team B Score"], years
     )
     rounds = read_years(raw, ROUNDS, KEY[1:] + ["Round Number", "Team", "Method", "Outcome"], years)
+    economy = read_years(
+        raw, ECONOMY, KEY[1:] + ["Round Number", "Team", "Loadout Value", "Type"], years
+    )
 
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript((HERE / "schema.sql").read_text())
     with conn:  # commit if everything works, roll back if anything fails
-        for table in ["rounds", "maps", "matches", "teams", "rejected_rows"]:
+        for table in ["economy", "rounds", "maps", "matches", "teams", "rejected_rows"]:
             conn.execute(f"DELETE FROM {table}")
         team_ids = load_teams(conn, scores)
         games = load_matches(conn, ids)
         wins = read_rounds(conn, rounds)
-        load_maps_and_rounds(conn, scores, games, wins, team_ids)
-    return {"ids": len(ids), "scores": len(scores), "round wins": int((rounds["Outcome"] != "Loss").sum())}
+        loaded = load_maps_and_rounds(conn, scores, games, wins, team_ids)
+        load_economy(conn, economy, loaded, team_ids)
+    return {
+        IDS: len(ids),
+        SCORES: len(scores),
+        ROUNDS: int((rounds["Outcome"] != "Loss").sum()),  # one row per round, not two
+        ECONOMY: len(economy),
+    }
 
 
 def report(conn, read):
-    print("Rows read:    ", read)
     counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-              for t in ["teams", "matches", "maps", "rounds", "rejected_rows"]}
+              for t in ["teams", "matches", "maps", "rounds", "economy", "rejected_rows"]}
     print("Rows in tables:", counts)
-    print("Maps per year:", conn.execute(
+    rejected = dict(conn.execute("SELECT source_file, COUNT(*) FROM rejected_rows GROUP BY 1"))
+    print("\nEvery row read is loaded or rejected:")
+    for source, table in [(IDS, "maps"), (SCORES, "maps"), (ROUNDS, "rounds"), (ECONOMY, "economy")]:
+        bad = rejected.get(source, 0)
+        status = "ok" if counts[table] + bad == read[source] else "DOES NOT ADD UP"
+        print(f"  {source}: {read[source]} read = {counts[table]} loaded + {bad} rejected ({status})")
+    print("\nMaps per year:", conn.execute(
         "SELECT year, COUNT(*) FROM maps JOIN matches USING (match_id) GROUP BY year").fetchall())
     print("\nRejected rows:")
     for source, reason, count in conn.execute(

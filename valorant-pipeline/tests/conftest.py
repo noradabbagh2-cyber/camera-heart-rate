@@ -15,10 +15,13 @@ class RawFiles:
     """Builds tiny, made-up copies of the three raw files."""
 
     def __init__(self, folder):
-        self.folder, self.ids, self.scores, self.rounds = folder, [], [], []
+        self.folder = folder
+        self.ids, self.scores, self.rounds, self.economy = [], [], [], []
 
-    def add_map(self, game_id, winners, score, map_name="Ascent", match_id=1, name="Red vs Blue"):
-        """winners is a string with one letter per round: A for Red, B for Blue."""
+    def add_map(self, game_id, winners, score, map_name="Ascent", match_id=1, name="Red vs Blue",
+                buys=None):
+        """winners is a string with one letter per round: A for Red, B for Blue.
+        buys is {(round, team): buy type}; every other row is a Full Buy."""
         key = ["Cup", "Playoffs", "Final", name, map_name]
         self.ids.append(key + [match_id, game_id])
         self.scores.append(key + ["Red", score[0], "Blue", score[1]])
@@ -26,12 +29,15 @@ class RawFiles:
             for team, side in [("Red", "A"), ("Blue", "B")]:
                 outcome = "Win" if side == letter else "Loss"
                 self.rounds.append(key + [number, team, "Elimination", outcome])
+                buy = (buys or {}).get((number, team), "Full Buy")
+                self.economy.append(key + [number, team, "20000.0", buy])
 
     def load(self, conn):
         for name, header, rows in [
             (pipeline.IDS, ["Match ID", "Game ID"], self.ids),
             (pipeline.SCORES, ["Team A", "Team A Score", "Team B", "Team B Score"], self.scores),
             (pipeline.ROUNDS, ["Round Number", "Team", "Method", "Outcome"], self.rounds),
+            (pipeline.ECONOMY, ["Round Number", "Team", "Loadout Value", "Type"], self.economy),
         ]:
             path = self.folder / "vct_2024" / name
             path.parent.mkdir(parents=True, exist_ok=True)
