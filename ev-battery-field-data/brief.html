@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><title>What a battery aging test should copy from real driving</title>
+<style>
+@page { size: Letter; margin: 0.55in 0.7in }
+body { font: 10pt/1.38 Helvetica, Arial, sans-serif; color: #191919; margin: 0 }
+h1 { font-size: 17pt; margin: 0 0 6pt } h2 { font-size: 11.5pt; margin: 9pt 0 2pt }
+p { margin: 0 0 4pt } ul { margin: 0; padding-left: 14pt } li { margin-bottom: 2.5pt }
+.charts { display: flex; gap: 14pt; align-items: center; margin-top: 6pt } .charts img { width: 50%; min-width: 0 }
+</style>
+<h1>What a battery aging test should copy from real driving</h1>
+<h2>Recommendation</h2>
+<p><b>Don't age cells at one warm temperature with full, steady cycles. Run about a third of the test below 10 °C, and
+use uneven discharges that include many very short ones and start from a range of charge levels.</b></p>
+<h2>Evidence</h2>
+<p>5,098 drives covering 103,241 km by 8 electric cars: one Tesla Model 3, two VW ID.3s and five CUPRA Borns.</p>
+<ul>
+<li><b>35% of kilometers were driven below 10 °C</b> by the three cars recorded in every season (Tesla 34%, ID.3s 36%).
+Only 4% were below freezing.</li>
+<li><b>About 37% of drives were shorter than 5 km</b> for the same three cars, counting drives of at least 0.5 km.</li>
+<li><b>21% of trips started above 80% charge</b> across the seven VW and CUPRA cars, but habits differ widely:
+from 10% to 47% depending on the car. The Tesla file has no charge level.</li>
+</ul>
+<p style="margin-top:4pt">For scale, the Tesla's battery capacity fell 5.5% over 60,697 km and 33 months, from 52.2 to 49.35 kWh
+(medians of the first and last 10 of 259 readings).</p>
+<div class="charts"><img src="charts/capacity_vs_odometer.png" alt="Tesla capacity against odometer"><img src="charts/temperature_share.png" alt="Share of kilometers by temperature band"></div>
+<h2>Why it matters</h2>
+<ul>
+<li><b>Cold and lithium plating.</b> Charging a cold cell quickly can leave lithium metal on the negative electrode.
+A test run only at 25 °C would hardly trigger this. Cold driving suggests cold charging, but these files don't record it.</li>
+<li><b>Short trips and particle fracture.</b> Deep discharges put more strain on electrode particles. Short trips are shallow
+discharges, so a test made only of full cycles may overstate cracking.</li>
+<li><b>High charge level and SEI growth.</b> The film that uses up lithium grows faster when a cell sits nearly full.
+A car that often starts above 80% has probably been parked that way, so the test needs rest periods at high charge too.</li>
+</ul>
+<h2>Limits</h2>
+<ul>
+<li>One Tesla. This describes that car, not Teslas in general. It aged and gained mileage together, so the data can't
+say which caused the fade. Its first reading was at 22,535 km, so the loss since new is unknown.</li>
+<li>The CUPRAs were only recorded from November to April (82% of their kilometers were below 10 °C), so they are left out of
+the 35%. The ID.3s cover every month, but not evenly.</li>
+<li>Temperatures are not cell temperatures. The VW and CUPRA values are outside air. The Tesla file only says "Temp".
+It follows the seasons like outside air, but this was not confirmed with the source.</li>
+<li>Nothing here records charging speed, charging temperature or time parked. A test designer needs those next.</li>
+</ul>
+</html>
